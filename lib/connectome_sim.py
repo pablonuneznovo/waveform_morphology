@@ -225,9 +225,10 @@ def anterior_posterior_masks(N):
     return ant, ~ant
 
 
-def run_condition(name, W, tdI_vec, margin=0.5, n_rep=20, T_sim=25.0, burn_in=10.0, D=0.0005, seed=5000):
+def run_condition(name, W, tdI_vec, margin=0.5, n_rep=20, T_sim=25.0, burn_in=10.0, D=0.0005, seed=5000, n_boot=200):
     print(f"[Connectome] Running {name} (N={W.shape[0]}, R={n_rep}, T={T_sim} s)...", flush=True)
     N = W.shape[0]
+    ant_mask, post_mask = anterior_posterior_masks(N)
     trE_vec = np.full(N, mc.tau_r_E)
     tdE_vec = np.full(N, mc.tau_d_E)
     trI_vec = np.full(N, mc.tau_r_I)
@@ -250,9 +251,62 @@ def run_condition(name, W, tdI_vec, margin=0.5, n_rep=20, T_sim=25.0, burn_in=10
     bti_rep, asym_rep = pairwise_deco_matrix(sigs, lag=50)
     rdsym_mean, dsk_mean, rdsym_sem = compute_node_morphology(sigs)
 
-    conn_upper = np.triu(W > 0, k=1)
-    conn_both = (W > 0) & (~np.eye(N, dtype=bool))
+    nperseg, noverlap = 4000, 2000
+    R, _, T_len = sigs.shape
+    step = nperseg - noverlap
+    starts = np.arange(0, T_len - nperseg + 1, step)
+    win = np.hanning(nperseg)
+    scale = 1.0 / np.sum(win ** 2)
+    freqs = np.fft.rfftfreq(nperseg, d=1.0 / mc.fs_s)
+    fmask = (freqs >= 1.5) & (freqs <= 8.0)
+    nSeg = starts.size
+    nFb = int(fmask.sum())
 
+    conn_upper = np.triu(W > 0, k=1)
+    edge_i, edge_j = np.where(conn_upper)
+    edge_is_aa = ant_mask[edge_i] & ant_mask[edge_j]
+    edge_is_ap = (ant_mask[edge_i] & post_mask[edge_j]) | (post_mask[edge_i] & ant_mask[edge_j])
+    edge_is_pp = post_mask[edge_i] & post_mask[edge_j]
+
+    Sxy_edges = np.empty((R, edge_i.size, nFb), dtype=np.complex128)
+    P_b_rep = np.empty((R, N, nFb), dtype=np.float64)
+    for r in range(R):
+        X = sigs[r]
+        segs = np.empty((nSeg, N, nperseg), dtype=np.float64)
+        for s_idx, st in enumerate(starts):
+            seg = X[:, st:st + nperseg]
+            segs[s_idx] = (seg - seg.mean(axis=1, keepdims=True)) * win[None, :]
+        F_b = np.fft.rfft(segs, axis=2)[:, :, fmask]
+        P_b_rep[r] = np.mean(np.abs(F_b) ** 2, axis=0) * scale
+        Sxy_edges[r] = np.mean(F_b[:, edge_i, :] * np.conj(F_b[:, edge_j, :]), axis=0) * scale
+
+    coh_pool_mean = float(spec["coh_pool"][conn_upper].mean())
+    aic_pool_mean = float(spec["aic_pool"][conn_upper].mean())
+    aa_mean = float(spec["aic_pool"][edge_i[edge_is_aa], edge_j[edge_is_aa]].mean())
+    ap_mean = float(spec["aic_pool"][edge_i[edge_is_ap], edge_j[edge_is_ap]].mean())
+    pp_mean = float(spec["aic_pool"][edge_i[edge_is_pp], edge_j[edge_is_pp]].mean())
+
+    rng = np.random.default_rng(7000 + seed)
+    boot_coh = np.empty(n_boot)
+    boot_aic = np.empty(n_boot)
+    boot_aa = np.empty(n_boot)
+    boot_ap = np.empty(n_boot)
+    boot_pp = np.empty(n_boot)
+    for b in range(n_boot):
+        idx = rng.integers(0, R, size=R)
+        S_b = Sxy_edges[idx].mean(axis=0)
+        P_mean = P_b_rep[idx].mean(axis=0)
+        den_b = np.maximum(np.sqrt(P_mean[edge_i] * P_mean[edge_j]), 1e-30)
+        C_b = S_b / den_b
+        coh_e = np.abs(C_b).mean(axis=1)
+        aic_e = np.abs(np.imag(C_b)).mean(axis=1)
+        boot_coh[b] = coh_e.mean()
+        boot_aic[b] = aic_e.mean()
+        boot_aa[b] = aic_e[edge_is_aa].mean()
+        boot_ap[b] = aic_e[edge_is_ap].mean()
+        boot_pp[b] = aic_e[edge_is_pp].mean()
+
+    conn_both = (W > 0) & (~np.eye(N, dtype=bool))
     coh_conn_reps = np.array([spec["coh_rep"][r][conn_upper].mean() for r in range(n_rep)])
     aic_conn_reps = np.array([spec["aic_rep"][r][conn_upper].mean() for r in range(n_rep)])
     bti_conn_reps = np.array([bti_rep[r][conn_both].mean() for r in range(n_rep)])
@@ -278,4 +332,13 @@ def run_condition(name, W, tdI_vec, margin=0.5, n_rep=20, T_sim=25.0, burn_in=10
         aic_conn_sem=float(aic_conn_reps.std(ddof=1) / np.sqrt(n_rep)),
         bti_conn_mean=float(bti_conn_reps.mean()),
         bti_conn_sem=float(bti_conn_reps.std(ddof=1) / np.sqrt(n_rep)),
+        coh_pool_mean=coh_pool_mean,
+        coh_pool_se=float(boot_coh.std(ddof=1)),
+        aic_pool_mean=aic_pool_mean,
+        aic_pool_se=float(boot_aic.std(ddof=1)),
+        sub_aic=dict(
+            aa_mean=aa_mean, aa_se=float(boot_aa.std(ddof=1)),
+            ap_mean=ap_mean, ap_se=float(boot_ap.std(ddof=1)),
+            pp_mean=pp_mean, pp_se=float(boot_pp.std(ddof=1)),
+        ),
     )
