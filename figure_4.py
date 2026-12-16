@@ -77,10 +77,10 @@ def plot_five_panel(W, base, glob, reg):
     states = ["Baseline", "Global slow", "Anterior slow"]
     x = np.arange(3)
     bw = 0.24
-    coh_m = [base["coh_conn_mean"], glob["coh_conn_mean"], reg["coh_conn_mean"]]
-    coh_e = [base["coh_conn_sem"], glob["coh_conn_sem"], reg["coh_conn_sem"]]
-    aic_m = [base["aic_conn_mean"], glob["aic_conn_mean"], reg["aic_conn_mean"]]
-    aic_e = [base["aic_conn_sem"], glob["aic_conn_sem"], reg["aic_conn_sem"]]
+    coh_m = [base["coh_pool_mean"], glob["coh_pool_mean"], reg["coh_pool_mean"]]
+    coh_e = [base["coh_pool_se"], glob["coh_pool_se"], reg["coh_pool_se"]]
+    aic_m = [base["aic_pool_mean"], glob["aic_pool_mean"], reg["aic_pool_mean"]]
+    aic_e = [base["aic_pool_se"], glob["aic_pool_se"], reg["aic_pool_se"]]
     bti_m = [base["bti_conn_mean"], glob["bti_conn_mean"], reg["bti_conn_mean"]]
     bti_e = [base["bti_conn_sem"], glob["bti_conn_sem"], reg["bti_conn_sem"]]
 
@@ -90,7 +90,7 @@ def plot_five_panel(W, base, glob, reg):
     ax2.bar(x + bw, bti_m, bw, yerr=bti_e, capsize=2, color=mc.C_DIR, label="Global irrev. (right)")
     ax.set_xticks(x)
     ax.set_xticklabels(states, fontsize=6.5)
-    ax.set_ylabel("Mean connected FC")
+    ax.set_ylabel("Pooled connected FC")
     ax2.set_ylabel("Global irreversibility", color=mc.C_DIR)
     ax2.tick_params(axis="y", labelcolor=mc.C_DIR, labelsize=6.5)
     ax.set_ylim(0, max(coh_m) * 1.48)
@@ -103,12 +103,6 @@ def plot_five_panel(W, base, glob, reg):
     mc.panel_label(ax, "d", x=-0.12, y=1.14)
 
     ax = fig.add_subplot(gs_bot[0, 1])
-    aa_idx = np.ix_(ant_mask, ant_mask)
-    ap_idx = np.ix_(ant_mask, post_mask)
-    pp_idx = np.ix_(post_mask, post_mask)
-    m_aa = np.triu(W[aa_idx] > 0, k=1)
-    m_ap = W[ap_idx] > 0
-    m_pp = np.triu(W[pp_idx] > 0, k=1)
     sub_names = ["Ant–Ant", "Ant–Post", "Post–Post"]
     xs = np.arange(3)
     bw_s = 0.24
@@ -118,22 +112,14 @@ def plot_five_panel(W, base, glob, reg):
         ("Global slow", glob, mc.C_SYM),
         ("Anterior slow", reg, mc.C_DIR),
     ]):
-        means = [
-            float(st_d["aic_pool"][aa_idx][m_aa].mean()),
-            float(st_d["aic_pool"][ap_idx][m_ap].mean()),
-            float(st_d["aic_pool"][pp_idx][m_pp].mean()),
-        ]
-        n_r = st_d["aic_rep"].shape[0]
-        sems = [
-            float(st_d["aic_rep"][:, ant_mask, :][:, :, ant_mask][:, m_aa].mean(axis=1).std(ddof=1) / np.sqrt(n_r)),
-            float(st_d["aic_rep"][:, ant_mask, :][:, :, post_mask][:, m_ap].mean(axis=1).std(ddof=1) / np.sqrt(n_r)),
-            float(st_d["aic_rep"][:, post_mask, :][:, :, post_mask][:, m_pp].mean(axis=1).std(ddof=1) / np.sqrt(n_r)),
-        ]
+        sa = st_d["sub_aic"]
+        means = [sa["aa_mean"], sa["ap_mean"], sa["pp_mean"]]
+        sems = [sa["aa_se"], sa["ap_se"], sa["pp_se"]]
         ymax_e = max(ymax_e, max(m + s for m, s in zip(means, sems)))
         ax.bar(xs + (idx_st - 1) * bw_s, means, bw_s, yerr=sems, capsize=2, color=col_s, label=st_lbl)
     ax.set_xticks(xs)
     ax.set_xticklabels(sub_names, fontsize=6.5)
-    ax.set_ylabel("Subnetwork $|\\mathrm{ImCoh}|$")
+    ax.set_ylabel("Pooled subnetwork $|\\mathrm{ImCoh}|$")
     ax.set_ylim(0, ymax_e * 1.45)
     ax.legend(loc="upper right", fontsize=5.2, ncol=1)
     ax.set_title("Subnetwork FC shift ($W$ fixed)", fontsize=7.5, pad=7)
