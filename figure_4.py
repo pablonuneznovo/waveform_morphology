@@ -43,7 +43,6 @@ def plot_five_panel(W, base, glob, reg):
     cb0.ax.tick_params(labelsize=5.4)
     ax.set_xlabel("AAL90 region")
     ax.set_ylabel("AAL90 region")
-    ax.set_title("Fixed symmetric SC", fontsize=7.5, pad=7)
     mc.panel_label(ax, "a", x=-0.18, y=1.13)
 
     d_aic_glob = glob["aic_pool"] - base["aic_pool"]
@@ -57,7 +56,7 @@ def plot_five_panel(W, base, glob, reg):
     cb1.ax.tick_params(labelsize=5.4)
     ax.set_xlabel("AAL90 region")
     ax.set_ylabel("AAL90 region")
-    ax.set_title("Global slowing $-$ Baseline", fontsize=7.5, pad=7)
+    ax.set_title("Global slowing", fontsize=7.5, pad=7)
     mc.panel_label(ax, "b", x=-0.18, y=1.13)
 
     ax = fig.add_subplot(gs_top[0, 2])
@@ -70,7 +69,7 @@ def plot_five_panel(W, base, glob, reg):
     cb2.ax.tick_params(labelsize=5.4)
     ax.set_xlabel("AAL90 region")
     ax.set_ylabel("AAL90 region")
-    ax.set_title("Anterior slowing $-$ Baseline", fontsize=7.5, pad=7)
+    ax.set_title("Anterior slowing", fontsize=7.5, pad=7)
     mc.panel_label(ax, "c", x=-0.18, y=1.13)
 
     ax = fig.add_subplot(gs_bot[0, 0])
@@ -122,7 +121,6 @@ def plot_five_panel(W, base, glob, reg):
     ax.set_ylabel("Pooled subnetwork $|\\mathrm{ImCoh}|$")
     ax.set_ylim(0, ymax_e * 1.45)
     ax.legend(loc="upper right", fontsize=5.2, ncol=1)
-    ax.set_title("Subnetwork FC shift ($W$ fixed)", fontsize=7.5, pad=7)
     mc.despine(ax)
     mc.panel_label(ax, "e", x=-0.12, y=1.14)
 
